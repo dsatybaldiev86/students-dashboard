@@ -3,42 +3,58 @@ import type { TableColumn } from '@nuxt/ui'
 import { upperFirst } from 'scule'
 import { getPaginationRowModel } from '@tanstack/table-core'
 import type { Row } from '@tanstack/table-core'
-import type { User } from '~/types'
+import type { Student } from '~/types'
 
-const UAvatar = resolveComponent('UAvatar')
 const UButton = resolveComponent('UButton')
-const UBadge = resolveComponent('UBadge')
 const UDropdownMenu = resolveComponent('UDropdownMenu')
 const UCheckbox = resolveComponent('UCheckbox')
 
 const toast = useToast()
 const table = useTemplateRef('table')
 
+const nationalities: Record<number, string> = {
+  1: 'United States',
+  2: 'United Kingdom',
+  3: 'France',
+  4: 'Germany',
+  5: 'Japan',
+  6: 'Australia',
+  7: 'Canada',
+  8: 'Brazil',
+  9: 'India',
+  10: 'Spain'
+}
+
 const columnFilters = ref([{
-  id: 'email',
+  id: 'name',
   value: ''
 }])
 const columnVisibility = ref()
 const rowSelection = ref({ 1: true })
 
-const { data, status } = await useFetch<User[]>('/api/customers', {
-  lazy: true
+// Fetch students from the Laravel API. The table paginates/filters client-side,
+// so we pull a large page in one request and unwrap the paginated payload.
+const config = useRuntimeConfig()
+const { data, status, refresh } = await useFetch<{ data: Student[] }>(`${config.public.apiBase}/students`, {
+  query: { per_page: 100 },
+  lazy: true,
+  transform: res => res.data
 })
 
-function getRowItems(row: Row<User>) {
+function getRowItems(row: Row<Student>) {
   return [
     {
       type: 'label',
       label: 'Actions'
     },
     {
-      label: 'Copy customer ID',
+      label: 'Copy student number',
       icon: 'i-lucide-copy',
       onSelect() {
-        navigator.clipboard.writeText(row.original.id.toString())
+        navigator.clipboard.writeText(row.original.student_number)
         toast.add({
           title: 'Copied to clipboard',
-          description: 'Customer ID copied to clipboard'
+          description: 'Student number copied to clipboard'
         })
       }
     },
@@ -46,31 +62,38 @@ function getRowItems(row: Row<User>) {
       type: 'separator'
     },
     {
-      label: 'View customer details',
+      label: 'View student details',
       icon: 'i-lucide-list'
     },
     {
-      label: 'View customer payments',
-      icon: 'i-lucide-wallet'
+      label: 'View student grades',
+      icon: 'i-lucide-graduation-cap'
     },
     {
       type: 'separator'
     },
     {
-      label: 'Delete customer',
+      label: 'Delete student',
       icon: 'i-lucide-trash',
       color: 'error',
-      onSelect() {
-        toast.add({
-          title: 'Customer deleted',
-          description: 'The customer has been deleted.'
-        })
+      async onSelect() {
+        try {
+          await $fetch(`${config.public.apiBase}/students/${row.original.id}`, { method: 'DELETE' })
+          toast.add({
+            title: 'Student deleted',
+            description: `${row.original.first_name} ${row.original.last_name}`,
+            color: 'success'
+          })
+          refresh()
+        } catch {
+          toast.add({ title: 'Could not delete student', color: 'error' })
+        }
       }
     }
   ]
 }
 
-const columns: TableColumn<User>[] = [
+const columns: TableColumn<Student>[] = [
   {
     id: 'select',
     header: ({ table }) =>
@@ -90,24 +113,16 @@ const columns: TableColumn<User>[] = [
       })
   },
   {
-    accessorKey: 'id',
-    header: 'ID'
+    accessorKey: 'student_number',
+    header: 'Student #'
   },
   {
-    accessorKey: 'name',
+    id: 'name',
     header: 'Name',
-    cell: ({ row }) => {
-      return h('div', { class: 'flex items-center gap-3' }, [
-        h(UAvatar, {
-          ...row.original.avatar,
-          size: 'lg'
-        }),
-        h('div', undefined, [
-          h('p', { class: 'font-medium text-highlighted' }, row.original.name),
-          h('p', { class: '' }, `@${row.original.name}`)
-        ])
-      ])
-    }
+    // Combined value so the search box matches name, email, or student number.
+    accessorFn: row => `${row.first_name} ${row.last_name} ${row.email} ${row.student_number} ${row.department}`,
+    filterFn: 'includesString',
+    cell: ({ row }) => h('p', { class: 'font-medium text-highlighted' }, `${row.original.first_name} ${row.original.last_name}`)
   },
   {
     accessorKey: 'email',
@@ -129,25 +144,36 @@ const columns: TableColumn<User>[] = [
     }
   },
   {
-    accessorKey: 'location',
-    header: 'Location',
-    cell: ({ row }) => row.original.location
+    accessorKey: 'phone',
+    header: 'Phone',
+    cell: ({ row }) => row.original.phone
+  },
+  {
+    accessorKey: 'gender',
+    header: 'Gender',
+    cell: ({ row }) => h('span', { class: 'capitalize' }, row.original.gender)
+  },
+  {
+    accessorKey: 'date_of_birth',
+    header: 'Date of birth',
+    cell: ({ row }) => row.original.date_of_birth
+  },
+  {
+    accessorKey: 'nationality_id',
+    header: 'Nationality',
+    cell: ({ row }) => nationalities[row.original.nationality_id] ?? '—'
   },
   {
     accessorKey: 'status',
     header: 'Status',
     filterFn: 'equals',
-    cell: ({ row }) => {
-      const color = {
-        subscribed: 'success' as const,
-        unsubscribed: 'error' as const,
-        bounced: 'warning' as const
-      }[row.original.status]
-
-      return h(UBadge, { class: 'capitalize', variant: 'subtle', color }, () =>
-        row.original.status
-      )
-    }
+    cell: ({ row }) => h('span', { class: 'capitalize' }, row.original.status)
+  },
+  {
+    accessorKey: 'department',
+    header: 'Department',
+    filterFn: 'equals',
+    cell: ({ row }) => row.original.department
   },
   {
     id: 'actions',
@@ -191,12 +217,23 @@ watch(() => statusFilter.value, (newVal) => {
   }
 })
 
-const email = computed({
+const departmentFilter = ref('all')
+
+watch(() => departmentFilter.value, (newVal) => {
+  if (!table?.value?.tableApi) return
+
+  const departmentColumn = table.value.tableApi.getColumn('department')
+  if (!departmentColumn) return
+
+  departmentColumn.setFilterValue(newVal === 'all' ? undefined : newVal)
+})
+
+const search = computed({
   get: (): string => {
-    return (table.value?.tableApi?.getColumn('email')?.getFilterValue() as string) || ''
+    return (table.value?.tableApi?.getColumn('name')?.getFilterValue() as string) || ''
   },
   set: (value: string) => {
-    table.value?.tableApi?.getColumn('email')?.setFilterValue(value || undefined)
+    table.value?.tableApi?.getColumn('name')?.setFilterValue(value || undefined)
   }
 })
 
@@ -204,18 +241,27 @@ const pagination = ref({
   pageIndex: 0,
   pageSize: 10
 })
+
+const selectedIds = computed<number[]>(() =>
+  table.value?.tableApi?.getFilteredSelectedRowModel().rows.map(r => r.original.id) ?? []
+)
+
+function onDeleted() {
+  table.value?.tableApi?.resetRowSelection()
+  refresh()
+}
 </script>
 
 <template>
-  <UDashboardPanel id="customers">
+  <UDashboardPanel id="students">
     <template #header>
-      <UDashboardNavbar title="Customers">
+      <UDashboardNavbar title="Students">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
 
         <template #right>
-          <CustomersAddModal />
+          <StudentsAddModal @created="() => refresh()" />
         </template>
       </UDashboardNavbar>
     </template>
@@ -223,16 +269,16 @@ const pagination = ref({
     <template #body>
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <UInput
-          v-model="email"
+          v-model="search"
           class="max-w-sm"
           icon="i-lucide-search"
-          placeholder="Filter emails..."
+          placeholder="Search name, email, or number..."
         />
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <CustomersDeleteModal :count="table?.tableApi?.getFilteredSelectedRowModel().rows.length">
+          <StudentsDeleteModal :ids="selectedIds" @deleted="onDeleted">
             <UButton
-              v-if="table?.tableApi?.getFilteredSelectedRowModel().rows.length"
+              v-if="selectedIds.length"
               label="Delete"
               color="error"
               variant="subtle"
@@ -240,22 +286,36 @@ const pagination = ref({
             >
               <template #trailing>
                 <UKbd>
-                  {{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}
+                  {{ selectedIds.length }}
                 </UKbd>
               </template>
             </UButton>
-          </CustomersDeleteModal>
+          </StudentsDeleteModal>
 
           <USelect
             v-model="statusFilter"
             :items="[
               { label: 'All', value: 'all' },
-              { label: 'Subscribed', value: 'subscribed' },
-              { label: 'Unsubscribed', value: 'unsubscribed' },
-              { label: 'Bounced', value: 'bounced' }
+              { label: 'Active', value: 'active' },
+              { label: 'Inactive', value: 'inactive' },
+              { label: 'Graduated', value: 'graduated' },
+              { label: 'Suspended', value: 'suspended' }
             ]"
             :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform duration-200' }"
             placeholder="Filter status"
+            class="min-w-28"
+          />
+          <USelect
+            v-model="departmentFilter"
+            :items="[
+              { label: 'All departments', value: 'all' },
+              { label: 'COM', value: 'COM' },
+              { label: 'MAT', value: 'MAT' },
+              { label: 'EEAIR', value: 'EEAIR' },
+              { label: 'IEMIT', value: 'IEMIT' }
+            ]"
+            :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform duration-200' }"
+            placeholder="Filter department"
             class="min-w-28"
           />
           <UDropdownMenu

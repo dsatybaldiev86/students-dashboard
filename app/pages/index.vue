@@ -10,9 +10,9 @@ const items = [[{
   icon: 'i-lucide-send',
   to: '/inbox'
 }, {
-  label: 'New customer',
+  label: 'New student',
   icon: 'i-lucide-user-plus',
-  to: '/customers'
+  to: '/students'
 }]] satisfies DropdownMenuItem[][]
 
 const range = shallowRef<Range>({

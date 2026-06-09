@@ -10,6 +10,13 @@ export default defineNuxtConfig({
     enabled: true
   },
 
+  runtimeConfig: {
+    public: {
+      // Override with NUXT_PUBLIC_API_BASE in .env when needed.
+      apiBase: 'http://localhost:8000/api'
+    }
+  },
+
   css: ['~/assets/css/main.css'],
 
   routeRules: {

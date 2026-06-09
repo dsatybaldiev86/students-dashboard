@@ -2,6 +2,9 @@ import type { AvatarProps } from '@nuxt/ui'
 
 export type UserStatus = 'subscribed' | 'unsubscribed' | 'bounced'
 export type SaleStatus = 'paid' | 'failed' | 'refunded'
+export type StudentStatus = 'active' | 'inactive' | 'graduated' | 'suspended'
+export type Gender = 'male' | 'female' | 'other'
+export type Department = 'COM' | 'MAT' | 'EEAIR' | 'IEMIT'
 
 export interface User {
   id: number
@@ -19,6 +22,28 @@ export interface Mail {
   subject: string
   body: string
   date: string
+}
+
+export interface Student {
+  id: number
+  student_number: string
+  first_name: string
+  last_name: string
+  gender: Gender
+  date_of_birth: string
+  nationality_id: number
+  email: string
+  phone: string
+  photo_url: string
+  status: StudentStatus
+  department: Department
+  created_at: string
+  updated_at: string
+}
+
+export interface Nationality {
+  id: number
+  name: string
 }
 
 export interface Member {
